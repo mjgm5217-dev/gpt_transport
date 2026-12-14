@@ -123,9 +123,7 @@ th{color:var(--muted);font-weight:600;background:#fafbfd}
       <button class="btn" style="width:100%" type="submit">Нэвтрэх</button>
     </form>
     <div style="margin-top:14px;font-size:11px;color:var(--muted);line-height:1.5;background:#f8fafc;padding:10px;border-radius:8px">
-      <b>Нэвтрэх эрхүүд:</b><br>
-      • Админ: <code>admin</code> / <code>Admin@1234</code><br>
-      • Жолооч: <code>driver001</code> / <code>1234</code> (эсвэл Жолоочийн бүртгэлээс шинээр үүсгэнэ)
+      Нэвтрэх нэр, нууц үгийг байгууллагын системийн администратороос авна уу.
     </div>
   </div>
 </div>
@@ -707,7 +705,7 @@ th{color:var(--muted);font-weight:600;background:#fafbfd}
 </div>
 
 <script>
-const STORAGE_KEY = 'gpt_transport_v2';
+const API_URL = 'https://script.google.com/macros/s/AKfycbz-s-xouB6KGJ5M8cv-yQYcK_R3BS02wmTAl1HhFgwJR6mmKonFr35ySO6WCrPVbazygg/exec';
 
 function todayYMD() {
   const d = new Date();
@@ -743,52 +741,81 @@ function formatPlateInput(el) {
   });
 }
 
-const defaultState = {
-  clients: [
-    { name: 'Үндсэн захиалагч', fare: 124, fx: 530, fuel: 6000 },
-    { name: 'Танеко ХХК', fare: 130, fx: 530, fuel: 6000 }
-  ],
-  drivers: [
-    { name: 'Б.Батболд', phone: '99112233', reg: 'УБ90010111', plate: '1234УБА', user: 'driver001', pass: '1234' }
-  ],
-  records: [],
-  deductions: []
-};
-
-let state = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') || defaultState;
+let state = { clients: [], drivers: [], records: [], deductions: [], rates: [] };
 let currentUser = null;
+let authToken = '';
 let dashStage = 'all';
 let recStage = 'all';
 let currentPhotoData = '';
 let lastReportRows = [];
 
-function saveState() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+async function apiCall(action, payload = {}) {
+  const response = await fetch(API_URL, {
+    method: 'POST',
+    redirect: 'follow',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ action, token: authToken, ...payload })
+  });
+  const result = await response.json();
+  if (!result.ok) throw new Error(result.error || 'API хүсэлт амжилтгүй боллоо.');
+  return result.data;
 }
 
-document.getElementById('loginForm').addEventListener('submit', e => {
+function normalizeState(raw) {
+  return {
+    drivers: (raw.drivers || []).map(d => ({
+      name: d.name || '', phone: d.phone || '', reg: d.regno || d.reg || '',
+      plate: d.plate || '', user: d.username || d.user || '', active: d.active !== false
+    })),
+    clients: (raw.clients || []).filter(c => c.active !== false).map(c => ({
+      name: c.clientName || c.name || '', fare: Number(c.fare || 0),
+      fx: Number(c.fx || 0), fuel: Number(c.fuel || 0)
+    })),
+    records: (raw.records || []).map(r => ({
+      ...r, id: String(r.id || ''), date: String(r.date || '').slice(0, 10).replaceAll('-', '.'),
+      stage: r.stage || '', plate: r.plate || '', client: r.client || '', doc: r.doc || '',
+      gross: Number(r.gross || 0), tare: Number(r.tare || 0), fuel: Number(r.fuel || 0),
+      net: Number(r.net || 0), paid: r.paid === true || String(r.paid).toLowerCase() === 'true',
+      photo: r.photoUrl || r.photo || ''
+    })),
+    deductions: (raw.deductions || []).map(d => ({
+      ...d, id: String(d.id || ''), date: String(d.date || '').slice(0, 10).replaceAll('-', '.'),
+      amount: Number(d.amount || 0)
+    })),
+    rates: raw.rates || []
+  };
+}
+
+async function refreshState() {
+  const response = await apiCall('getState');
+  state = normalizeState(response.state || {});
+  if (response.user) currentUser = response.user;
+  renderAll();
+  return state;
+}
+
+document.getElementById('loginForm').addEventListener('submit', async e => {
   e.preventDefault();
   const u = document.getElementById('loginUser').value.trim();
   const p = document.getElementById('loginPass').value;
   const errEl = document.getElementById('loginErr');
-
-  if (u === 'admin' && p === 'Admin@1234') {
-    currentUser = { role: 'admin', name: 'Админ', user: 'admin', plate: '' };
+  const submit = e.target.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  try {
+    const result = await apiCall('login', { username: u, password: p });
+    authToken = result.token;
+    currentUser = result.user;
+    await refreshState();
     errEl.classList.add('hidden');
     enterApp();
-    return;
+  } catch (err) {
+    authToken = '';
+    currentUser = null;
+    errEl.textContent = err.message || 'API холболт амжилтгүй. Нэвтрэх мэдээллээ шалгана уу.';
+    errEl.classList.remove('hidden');
+  } finally {
+    submit.disabled = false;
   }
-
-  const drv = state.drivers.find(d => d.user === u && d.pass === p);
-  if (drv) {
-    currentUser = { role: 'driver', name: drv.name, user: drv.user, plate: drv.plate };
-    errEl.classList.add('hidden');
-    enterApp();
-    return;
-  }
-
-  errEl.textContent = 'Нэвтрэх нэр эсвэл нууц үг буруу байна.';
-  errEl.classList.remove('hidden');
 });
 
 function enterApp() {
@@ -823,6 +850,7 @@ function enterApp() {
 }
 
 function logout() {
+  authToken = '';
   currentUser = null;
   document.getElementById('appScreen').classList.add('hidden');
   document.getElementById('loginScreen').classList.remove('hidden');
@@ -995,7 +1023,7 @@ function resetEntryForm() {
   }
 }
 
-document.getElementById('entryForm').addEventListener('submit', e => {
+document.getElementById('entryForm').addEventListener('submit', async e => {
   e.preventDefault();
   const stageVal = document.getElementById('stage').value;
   const dateVal = document.getElementById('date').value.trim();
@@ -1005,43 +1033,28 @@ document.getElementById('entryForm').addEventListener('submit', e => {
   const g = +document.getElementById('gross').value;
   const t = +document.getElementById('tare').value;
   const f = +document.getElementById('fuelqty').value;
-
-  if (!isValidYMD(dateVal)) {
-    alert('Огноог yyyy.mm.dd форматаар зөв оруулна уу (Жишээ: 2026.12.09).');
-    return;
-  }
-  if (!isValidPlate(plateVal)) {
-    alert('Машины дугаарыг 1234ААА буюу 4 тоо, 3 үсэгтэй оруулна уу.');
-    return;
-  }
-  if (g <= t) {
-    alert('Орсон жин гарсан жингээс их байх ёстой.');
-    return;
-  }
-  if (!currentPhotoData) {
-    alert('Падааны зураг камераар авах эсвэл Gallery-аас оруулна уу.');
-    return;
-  }
-
-  state.records.push({
-    id: Date.now().toString(),
-    stage: stageVal,
-    date: dateVal,
-    plate: plateVal,
-    client: clientVal,
-    doc: docVal,
-    gross: g,
-    tare: t,
-    fuel: f,
-    photo: currentPhotoData,
-    paid: false
-  });
-
-  saveState();
-  resetEntryForm();
-  renderAll();
-  alert('Ачилтын бүртгэл амжилттай илгээгдлээ!');
-  showPage(currentUser.role === 'admin' ? 'records' : 'dashboard');
+  if (!isValidYMD(dateVal)) { alert('Огноог yyyy.mm.dd форматаар зөв оруулна уу.'); return; }
+  if (!isValidPlate(plateVal)) { alert('Машины дугаарыг 1234ААА буюу 4 тоо, 3 үсэгтэй оруулна уу.'); return; }
+  if (g <= t) { alert('Орсон жин гарсан жингээс их байх ёстой.'); return; }
+  if (!currentPhotoData) { alert('Падааны зураг камераар авах эсвэл Gallery-аас оруулна уу.'); return; }
+  const driver = state.drivers.find(d => d.plate === plateVal);
+  const record = {
+    id: '', username: currentUser.username || currentUser.user || '',
+    driverName: currentUser.role === 'driver' ? currentUser.name : (driver?.name || ''),
+    stage: stageVal, date: dateVal, plate: plateVal, client: clientVal,
+    doc: docVal, gross: g, tare: t, fuel: f, paid: false,
+    photoData: currentPhotoData, photoName: `transport_${plateVal}_${dateVal}_${docVal || 'receipt'}`
+  };
+  const submit = e.target.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  try {
+    await apiCall('saveRecord', { record });
+    await refreshState();
+    resetEntryForm();
+    alert('Ачилтын бүртгэл Google Sheets-д амжилттай хадгалагдлаа!');
+    showPage(currentUser.role === 'admin' ? 'records' : 'dashboard');
+  } catch (err) { alert('Бүртгэл хадгалахад алдаа гарлаа: ' + err.message); }
+  finally { submit.disabled = false; }
 });
 
 function setRecStage(stage) {
@@ -1096,63 +1109,50 @@ function closeEditRecModal() {
   document.getElementById('editRecModal').classList.add('hidden');
 }
 
-document.getElementById('editRecForm').addEventListener('submit', e => {
+document.getElementById('editRecForm').addEventListener('submit', async e => {
   e.preventDefault();
   const id = document.getElementById('editRecIndex').value;
-  const idx = state.records.findIndex(r => r.id === id);
-  if (idx === -1) return;
-
+  const old = state.records.find(r => r.id === id);
+  if (!old) return;
   const dateVal = document.getElementById('editDate').value.trim();
   const plateVal = document.getElementById('editPlate').value.trim().toUpperCase();
   const g = +document.getElementById('editGross').value;
   const t = +document.getElementById('editTare').value;
-
   if (!isValidYMD(dateVal)) { alert('Огноог yyyy.mm.dd форматаар оруулна уу.'); return; }
   if (!isValidPlate(plateVal)) { alert('Машины дугаар 1234ААА форматтай байх ёстой.'); return; }
   if (g <= t) { alert('Орсон жин гарсан жингээс их байх ёстой.'); return; }
-
-  state.records[idx] = {
-    ...state.records[idx],
-    stage: document.getElementById('editStage').value,
-    date: dateVal,
-    plate: plateVal,
-    client: document.getElementById('editClient').value,
-    doc: document.getElementById('editDoc').value.trim(),
-    gross: g,
-    tare: t,
+  const record = {
+    ...old, id, stage: document.getElementById('editStage').value,
+    date: dateVal, plate: plateVal, client: document.getElementById('editClient').value,
+    doc: document.getElementById('editDoc').value.trim(), gross: g, tare: t,
     fuel: +document.getElementById('editFuel').value,
-    paid: document.getElementById('editPaid').value === 'true'
+    paid: document.getElementById('editPaid').value === 'true',
+    photoData: undefined, photoName: undefined
   };
-
-  saveState();
-  closeEditRecModal();
-  renderAll();
+  try {
+    await apiCall('saveRecord', { record });
+    await refreshState(); closeEditRecModal();
+  } catch (err) { alert('Засвар хадгалахад алдаа гарлаа: ' + err.message); }
 });
 
-document.getElementById('driverForm').addEventListener('submit', e => {
+document.getElementById('driverForm').addEventListener('submit', async e => {
   e.preventDefault();
   const plateVal = document.getElementById('drvPlate').value.trim().toUpperCase();
   const userVal = document.getElementById('drvUser').value.trim();
-  if (!isValidPlate(plateVal)) {
-    alert('Машины дугаарыг 1234ААА форматаар оруулна уу.');
-    return;
-  }
-  if (state.drivers.some(d => d.user === userVal) || userVal === 'admin') {
-    alert('Энэ нэвтрэх нэр бүртгэлтэй байна.');
-    return;
-  }
-  state.drivers.push({
+  if (!isValidPlate(plateVal)) { alert('Машины дугаарыг 1234ААА форматаар оруулна уу.'); return; }
+  if (state.drivers.some(d => d.user === userVal) || userVal === 'admin') { alert('Энэ нэвтрэх нэр бүртгэлтэй байна.'); return; }
+  const driver = {
     name: document.getElementById('drvName').value.trim(),
     phone: document.getElementById('drvPhone').value.trim(),
-    reg: document.getElementById('drvReg').value.trim().toUpperCase(),
-    plate: plateVal,
-    user: userVal,
-    pass: document.getElementById('drvPass').value
-  });
-  saveState();
-  e.target.reset();
-  renderAll();
-  alert('Жолооч амжилттай бүртгэгдлээ.');
+    regno: document.getElementById('drvReg').value.trim().toUpperCase(),
+    plate: plateVal, username: userVal,
+    password: document.getElementById('drvPass').value
+  };
+  try {
+    await apiCall('saveDriver', { driver });
+    await refreshState(); e.target.reset();
+    alert('Жолооч Google Sheets-д амжилттай бүртгэгдлээ.');
+  } catch (err) { alert('Жолооч бүртгэхэд алдаа гарлаа: ' + err.message); }
 });
 
 function renderDrivers() {
@@ -1167,25 +1167,21 @@ function renderDrivers() {
   `).join('') || '<tr><td colspan="5">Жолооч бүртгэгдээгүй байна</td></tr>';
 }
 
-function addClient() {
+async function addClient() {
   const name = document.getElementById('newClientName').value.trim();
   const fare = +document.getElementById('newClientFare').value || 0;
   const fx = +document.getElementById('newClientFx').value || 0;
   const fuel = +document.getElementById('newClientFuel').value || 0;
-
   if (!name) { alert('Захиалагчийн нэрийг оруулна уу.'); return; }
-  if (state.clients.some(c => c.name.toLowerCase() === name.toLowerCase())) {
-    alert('Энэ захиалагч бүртгэлтэй байна.');
-    return;
-  }
-
-  state.clients.push({ name, fare, fx, fuel });
-  saveState();
-  document.getElementById('newClientName').value = '';
-  renderAll();
-  document.getElementById('rateClientSelect').value = name;
-  loadSelectedClientRate();
-  alert('Захиалагч амжилттай нэмэгдлээ.');
+  if (state.clients.some(c => c.name.toLowerCase() === name.toLowerCase())) { alert('Энэ захиалагч бүртгэлтэй байна.'); return; }
+  try {
+    await apiCall('saveClient', { client: { clientName: name, fare, fx, fuel, active: true } });
+    await refreshState();
+    document.getElementById('newClientName').value = '';
+    document.getElementById('rateClientSelect').value = name;
+    loadSelectedClientRate();
+    alert('Захиалагч амжилттай нэмэгдлээ.');
+  } catch (err) { alert('Захиалагч хадгалахад алдаа гарлаа: ' + err.message); }
 }
 
 function loadSelectedClientRate() {
@@ -1196,20 +1192,22 @@ function loadSelectedClientRate() {
   document.getElementById('fuelrate').value = c.fuel;
 }
 
-function saveRates() {
+async function saveRates() {
   const sel = document.getElementById('rateClientSelect').value;
   const idx = state.clients.findIndex(c => c.name === sel);
   if (idx === -1) return;
-
-  state.clients[idx] = {
-    name: sel,
+  const client = {
+    clientName: sel,
     fare: +document.getElementById('rate').value || 0,
     fx: +document.getElementById('fx').value || 0,
-    fuel: +document.getElementById('fuelrate').value || 0
+    fuel: +document.getElementById('fuelrate').value || 0,
+    active: true
   };
-  saveState();
-  renderAll();
-  alert(`"${sel}" захиалагчийн үнэ, ханшийн тохиргоо хадгалагдлаа.`);
+  try {
+    await apiCall('saveClient', { client });
+    await refreshState();
+    alert(`"${sel}" захиалагчийн үнэ, ханшийн тохиргоо хадгалагдлаа.`);
+  } catch (err) { alert('Тариф хадгалахад алдаа гарлаа: ' + err.message); }
 }
 
 function renderRates() {
@@ -1238,30 +1236,21 @@ function getAllPlates() {
   return Array.from(set).sort();
 }
 
-document.getElementById('deductionForm').addEventListener('submit', e => {
+document.getElementById('deductionForm').addEventListener('submit', async e => {
   e.preventDefault();
   const plate = document.getElementById('dedPlate').value;
   const date = document.getElementById('dedDate').value.trim();
   const type = document.getElementById('dedType').value;
   const amount = +document.getElementById('dedAmount').value;
   const note = document.getElementById('dedNote').value.trim();
-
   if (!plate) { alert('Машины дугаар сонгоно уу.'); return; }
   if (!isValidYMD(date)) { alert('Огноог yyyy.mm.dd форматаар оруулна уу.'); return; }
-
-  state.deductions.push({
-    id: Date.now().toString(),
-    plate,
-    date,
-    type,
-    amount,
-    note
-  });
-  saveState();
-  e.target.reset();
-  document.getElementById('dedDate').value = todayYMD();
-  renderAll();
-  alert('Суутгал амжилттай хадгалагдлаа.');
+  try {
+    await apiCall('saveDeduction', { deduction: { plate, date, type, amount, note } });
+    await refreshState(); e.target.reset();
+    document.getElementById('dedDate').value = todayYMD();
+    alert('Суутгал Google Sheets-д амжилттай хадгалагдлаа.');
+  } catch (err) { alert('Суутгал хадгалахад алдаа гарлаа: ' + err.message); }
 });
 
 function renderSettlements() {
@@ -1328,26 +1317,21 @@ function closeEditDedModal() {
   document.getElementById('editDedModal').classList.add('hidden');
 }
 
-document.getElementById('editDedForm').addEventListener('submit', e => {
+document.getElementById('editDedForm').addEventListener('submit', async e => {
   e.preventDefault();
   const id = document.getElementById('editDedId').value;
-  const idx = state.deductions.findIndex(x => x.id === id);
-  if (idx === -1) return;
-
   const date = document.getElementById('editDedDate').value.trim();
   if (!isValidYMD(date)) { alert('Огноог yyyy.mm.dd форматаар оруулна уу.'); return; }
-
-  state.deductions[idx] = {
-    id,
-    plate: document.getElementById('editDedPlate').value,
-    date,
+  const deduction = {
+    id, plate: document.getElementById('editDedPlate').value, date,
     type: document.getElementById('editDedType').value,
     amount: +document.getElementById('editDedAmount').value,
     note: document.getElementById('editDedNote').value.trim()
   };
-  saveState();
-  closeEditDedModal();
-  renderAll();
+  try {
+    await apiCall('saveDeduction', { deduction });
+    await refreshState(); closeEditDedModal();
+  } catch (err) { alert('Суутгалын засвар хадгалахад алдаа гарлаа: ' + err.message); }
 });
 
 function toggleReportFilters() {
