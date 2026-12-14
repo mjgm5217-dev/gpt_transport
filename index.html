@@ -215,12 +215,14 @@ th{color:var(--muted);font-weight:600;background:#fafbfd}
                 <tr>
                   <th>Огноо</th>
                   <th>Төрөл</th>
-                  <th>Дүн</th>
+                  <th>Нийт дүн</th>
+                  <th>Суутгасан</th>
+                  <th>Үлдэгдэл</th>
                   <th>Тэмдэглэл</th>
                 </tr>
               </thead>
               <tbody id="driverDedRows">
-                <tr><td colspan="4">Суутгалын бүртгэл алга</td></tr>
+                <tr><td colspan="6">Суутгалын бүртгэл алга</td></tr>
               </tbody>
             </table>
           </div>
@@ -333,6 +335,16 @@ th{color:var(--muted);font-weight:600;background:#fafbfd}
         </div>
 
         <div class="panel">
+          <div class="panelhead"><h2>Машины дугаараар нэгтгэсэн нийт тооцоо</h2></div>
+          <div class="tablewrap">
+            <table>
+              <thead><tr><th>Машины дугаар</th><th>Жолооч</th><th>Рейс</th><th>Тонн</th><th>Тээврийн хөлс</th><th>Ачилтын түлш</th><th>Нэмэлт суутгал</th><th>Суутгах үлдэгдэл</th><th>Нийт суутгал</th><th>Цэвэр олгох</th></tr></thead>
+              <tbody id="recordVehicleSummaryRows"><tr><td colspan="10">Мэдээлэл алга</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
           <div class="tablewrap">
             <table>
               <thead>
@@ -348,13 +360,14 @@ th{color:var(--muted);font-weight:600;background:#fafbfd}
                   <th>Түлш</th>
                   <th>Нийт үнэ</th>
                   <th>Түлш суутгал</th>
-                  <th>Олгох дүн</th>
+                  <th>Нэмэлт суутгал</th>
+                  <th>Цэвэр олгох дүн</th>
                   <th>Төлбөр</th>
                   <th>Үйлдэл</th>
                 </tr>
               </thead>
               <tbody id="allrows">
-                <tr><td colspan="14">Одоогоор бүртгэл алга</td></tr>
+                <tr><td colspan="15">Одоогоор бүртгэл алга</td></tr>
               </tbody>
             </table>
           </div>
@@ -463,6 +476,14 @@ th{color:var(--muted);font-weight:600;background:#fafbfd}
                   <option value="Урьдчилгаа">Урьдчилгаа</option>
                   <option value="Түлш">Түлш</option>
                   <option value="Сэлбэг">Сэлбэг</option>
+                  <option value="Бусад">Бусад</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Суутгах хуваарь *</label>
+                <select id="deductionMode" required>
+                  <option value="100">100% — дараагийн ачилтаас бүтнээр</option>
+                  <option value="50">50% + 50% — дараалсан хоёр ачилтаас</option>
                 </select>
               </div>
             </div>
@@ -492,7 +513,8 @@ th{color:var(--muted);font-weight:600;background:#fafbfd}
                   <th>Нийт тонн</th>
                   <th>Тээврийн хөлс</th>
                   <th>Ачилтын түлш суутгал</th>
-                  <th>Нэмэлт суутгал (Урьдчилгаа/Түлш/Сэлбэг)</th>
+                  <th>Нэмэлт суутгал (энэ хугацаанд хассан)</th>
+                  <th>Суутгах үлдэгдэл</th>
                   <th>Нийт суутгал</th>
                   <th>Цэвэр олгох дүн</th>
                 </tr>
@@ -511,7 +533,10 @@ th{color:var(--muted);font-weight:600;background:#fafbfd}
                   <th>Огноо</th>
                   <th>Машины дугаар</th>
                   <th>Төрөл</th>
-                  <th>Дүн (₮)</th>
+                  <th>Нийт дүн (₮)</th>
+                  <th>Суутгасан (₮)</th>
+                  <th>Үлдэгдэл (₮)</th>
+                  <th>Хуваарь</th>
                   <th>Тэмдэглэл</th>
                   <th>Үйлдэл</th>
                 </tr>
@@ -586,7 +611,8 @@ th{color:var(--muted);font-weight:600;background:#fafbfd}
                   <th>Түлш (л)</th>
                   <th>Нийт үнэ</th>
                   <th>Түлш суутгал</th>
-                  <th>Олгох дүн</th>
+                  <th>Нэмэлт суутгал</th>
+                  <th>Цэвэр олгох дүн</th>
                 </tr>
               </thead>
               <tbody id="reportTableBody">
@@ -705,7 +731,7 @@ th{color:var(--muted);font-weight:600;background:#fafbfd}
 </div>
 
 <script>
-const API_URL = 'https://script.google.com/macros/s/AKfycbzBZeUAMSnO_wyupuZ7zqO5TxAKMuPCrMusGZ37q3qA5_fundLsV1UYuwzvFhao9MxC/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbz-s-xouB6KGJ5M8cv-yQYcK_R3BS02wmTAl1HhFgwJR6mmKonFr35ySO6WCrPVbazygg/exec';
 
 function todayYMD() {
   const d = new Date();
@@ -775,13 +801,17 @@ function normalizeState(raw) {
       ...r, id: String(r.id || ''), date: String(r.date || '').slice(0, 10).replaceAll('-', '.'),
       stage: r.stage || '', plate: r.plate || '', client: r.client || '', doc: r.doc || '',
       gross: Number(r.gross || 0), tare: Number(r.tare || 0), fuel: Number(r.fuel || 0),
-      net: Number(r.net || 0), paid: r.paid === true || String(r.paid).toLowerCase() === 'true',
+      net: Number(r.net || 0), extraDeduction: Number(r.extraDeduction || 0),
+      paid: r.paid === true || String(r.paid).toLowerCase() === 'true',
       photo: r.photoUrl || r.photo || ''
     })),
     deductions: (raw.deductions || []).map(d => ({
       ...d, id: String(d.id || ''), date: String(d.date || '').slice(0, 10).replaceAll('-', '.'),
-      amount: Number(d.amount || 0)
+      amount: Number(d.amount || 0), appliedAmount: Number(d.appliedAmount || 0),
+      remainingAmount: d.remainingAmount === '' || d.remainingAmount == null ? 0 : Number(d.remainingAmount),
+      splitMode: String(d.splitMode || '100')
     })),
+    deductionApplications: raw.deductionApplications || [],
     rates: raw.rates || []
   };
 }
@@ -878,8 +908,9 @@ function recomputeRecord(rec) {
   const net = Math.max(0, (rec.gross - rec.tare) / 1000);
   const total = net * rate.fare * rate.fx;
   const deduction = rec.fuel * rate.fuel;
-  const pay = total - deduction;
-  return { ...rec, net, total, deduction, pay };
+  const extraDeduction = Number(rec.extraDeduction || 0);
+  const pay = total - deduction - extraDeduction;
+  return { ...rec, net, total, deduction, extraDeduction, pay };
 }
 
 function getVisibleRecords() {
@@ -973,9 +1004,11 @@ function renderDashboard() {
         <td>${d.date}</td>
         <td><span class="tag orange">${d.type}</span></td>
         <td><b>${money(d.amount)}</b></td>
-        <td>${d.note}</td>
+        <td>${money(d.appliedAmount || 0)}</td>
+        <td>${money(d.remainingAmount ?? 0)}</td>
+        <td>${d.note || ''}</td>
       </tr>
-    `).join('') || '<tr><td colspan="4">Суутгалын бүртгэл алга</td></tr>';
+    `).join('') || '<tr><td colspan="6">Суутгалын бүртгэл алга</td></tr>';
   }
 }
 
@@ -1069,6 +1102,18 @@ function renderRecords() {
   const allVis = getVisibleRecords();
   const filtered = recStage === 'all' ? allVis : allVis.filter(r => r.stage === recStage);
 
+  const vehiclePlates = Array.from(new Set(filtered.map(r => r.plate))).sort();
+  document.getElementById('recordVehicleSummaryRows').innerHTML = vehiclePlates.map(plate => {
+    const rows = filtered.filter(r => r.plate === plate);
+    const driver = state.drivers.find(d => d.plate === plate);
+    const gross = rows.reduce((sum, r) => sum + r.total, 0);
+    const tripFuel = rows.reduce((sum, r) => sum + r.deduction, 0);
+    const extra = rows.reduce((sum, r) => sum + Number(r.extraDeduction || 0), 0);
+    const outstanding = state.deductions.filter(d => d.plate === plate).reduce((sum, d) => sum + Number(d.remainingAmount || 0), 0);
+    const totalDed = tripFuel + extra;
+    return `<tr><td><b>${plate}</b></td><td>${driver ? driver.name : '—'}</td><td>${rows.length}</td><td>${rows.reduce((sum, r) => sum + r.net, 0).toFixed(3)} т</td><td>${money(gross)}</td><td>${money(tripFuel)}</td><td>${money(extra)}</td><td>${money(outstanding)}</td><td>${money(totalDed)}</td><td><b>${money(gross - totalDed)}</b></td></tr>`;
+  }).join('') || '<tr><td colspan="10">Мэдээлэл алга</td></tr>';
+
   document.getElementById('allrows').innerHTML = filtered.map(x => `
     <tr>
       <td>${x.date}</td>
@@ -1082,11 +1127,12 @@ function renderRecords() {
       <td>${x.fuel}</td>
       <td>${money(x.total)}</td>
       <td>${money(x.deduction)}</td>
+      <td>${money(x.extraDeduction || 0)}</td>
       <td><b>${money(x.pay)}</b></td>
       <td><span class="tag ${x.paid ? '' : 'gray'}">${x.paid ? 'Олгосон' : 'Олгоогүй'}</span></td>
       <td><button class="btn secondary sm" onclick="openEditRec('${x.id}')">Засах</button></td>
     </tr>
-  `).join('') || '<tr><td colspan="14">Одоогоор бүртгэл алга</td></tr>';
+  `).join('') || '<tr><td colspan="15">Одоогоор бүртгэл алга</td></tr>';
 }
 
 function openEditRec(id) {
@@ -1243,10 +1289,11 @@ document.getElementById('deductionForm').addEventListener('submit', async e => {
   const type = document.getElementById('dedType').value;
   const amount = +document.getElementById('dedAmount').value;
   const note = document.getElementById('dedNote').value.trim();
+  const splitMode = document.getElementById('deductionMode').value;
   if (!plate) { alert('Машины дугаар сонгоно уу.'); return; }
   if (!isValidYMD(date)) { alert('Огноог yyyy.mm.dd форматаар оруулна уу.'); return; }
   try {
-    await apiCall('saveDeduction', { deduction: { plate, date, type, amount, note } });
+    await apiCall('saveDeduction', { deduction: { plate, date, type, amount, note, splitMode } });
     await refreshState(); e.target.reset();
     document.getElementById('dedDate').value = todayYMD();
     alert('Суутгал Google Sheets-д амжилттай хадгалагдлаа.');
@@ -1269,7 +1316,8 @@ function renderSettlements() {
     const tons = recs.reduce((s, r) => s + r.net, 0);
     const grossPay = recs.reduce((s, r) => s + r.total, 0);
     const tripFuelDed = recs.reduce((s, r) => s + r.deduction, 0);
-    const extraDed = deds.reduce((s, d) => s + d.amount, 0);
+    const extraDed = recs.reduce((s, r) => s + Number(r.extraDeduction || 0), 0);
+    const outstandingDed = deds.reduce((s, d) => s + Math.max(0, Number(d.remainingAmount ?? 0)), 0);
     const totalDed = tripFuelDed + extraDed;
     const finalPay = grossPay - totalDed;
 
@@ -1282,11 +1330,12 @@ function renderSettlements() {
         <td>${money(grossPay)}</td>
         <td>${money(tripFuelDed)}</td>
         <td>${money(extraDed)}</td>
+        <td>${money(outstandingDed)}</td>
         <td style="color:var(--red);font-weight:700">${money(totalDed)}</td>
         <td style="color:var(--green);font-weight:700">${money(finalPay)}</td>
       </tr>
     `;
-  }).join('') || '<tr><td colspan="9">Мэдээлэл алга</td></tr>';
+  }).join('') || '<tr><td colspan="10">Мэдээлэл алга</td></tr>';
 
   const sortedDeds = [...state.deductions].sort((a, b) => b.date.localeCompare(a.date));
   document.getElementById('deductionDetailRows').innerHTML = sortedDeds.map(d => `
@@ -1295,10 +1344,13 @@ function renderSettlements() {
       <td><b>${d.plate}</b></td>
       <td><span class="tag orange">${d.type}</span></td>
       <td><b>${money(d.amount)}</b></td>
-      <td>${d.note}</td>
+      <td>${money(d.appliedAmount || 0)}</td>
+      <td>${money(d.remainingAmount ?? 0)}</td>
+      <td>${d.splitMode === '50' ? '50% + 50%' : '100%'}</td>
+      <td>${d.note || ''}</td>
       <td><button class="btn secondary sm" onclick="openEditDed('${d.id}')">Засах</button></td>
     </tr>
-  `).join('') || '<tr><td colspan="6">Суутгалын бүртгэл алга</td></tr>';
+  `).join('') || '<tr><td colspan="9">Суутгалын бүртгэл алга</td></tr>';
 }
 
 function openEditDed(id) {
@@ -1378,6 +1430,7 @@ function generateReport() {
   const totFuel = arr.reduce((s, x) => s + x.fuel, 0);
   const totGross = arr.reduce((s, x) => s + x.total, 0);
   const totDed = arr.reduce((s, x) => s + x.deduction, 0);
+  const totExtraDed = arr.reduce((s, x) => s + Number(x.extraDeduction || 0), 0);
   const totPay = arr.reduce((s, x) => s + x.pay, 0);
 
   document.getElementById('reportSummaryBox').innerHTML = `
@@ -1385,8 +1438,9 @@ function generateReport() {
     <b>Нийт цэвэр жин:</b> ${totTons.toFixed(3)} т &nbsp;|&nbsp;
     <b>Нийт түлш:</b> ${totFuel.toLocaleString()} л &nbsp;|&nbsp;
     <b>Нийт үнэ:</b> ${money(totGross)} &nbsp;|&nbsp;
-    <b>Түлш суутгал:</b> ${money(totDed)} &nbsp;|&nbsp;
-    <b>Жолоочид олгох:</b> ${money(totPay)}
+    <b>Ачилтын түлш суутгал:</b> ${money(totDed)} &nbsp;|&nbsp;
+    <b>Нэмэлт суутгал:</b> ${money(totExtraDed)} &nbsp;|&nbsp;
+    <b>Жолоочид цэвэр олгох:</b> ${money(totPay)}
   `;
 
   document.getElementById('reportTableBody').innerHTML = arr.map(x => `
@@ -1400,9 +1454,10 @@ function generateReport() {
       <td>${x.fuel}</td>
       <td>${money(x.total)}</td>
       <td>${money(x.deduction)}</td>
+      <td>${money(x.extraDeduction || 0)}</td>
       <td><b>${money(x.pay)}</b></td>
     </tr>
-  `).join('') || '<tr><td colspan="10">Сонгосон шүүлтээр бүртгэл олдсонгүй</td></tr>';
+  `).join('') || '<tr><td colspan="11">Сонгосон шүүлтээр бүртгэл олдсонгүй</td></tr>';
 }
 
 function exportReportExcel() {
@@ -1413,10 +1468,10 @@ function exportReportExcel() {
     alert('Excel рүү гаргах өгөгдөл алга.');
     return;
   }
-  const headers = ['Огноо', 'Үе шат', 'Машины дугаар', 'Захиалагч', 'Баримтын №', 'Орсон жин (кг)', 'Гарсан жин (кг)', 'Цэвэр жин (тн)', 'Түлш (л)', 'Нийт үнэ (₮)', 'Түлш суутгал (₮)', 'Олгох дүн (₮)'];
+  const headers = ['Огноо', 'Үе шат', 'Машины дугаар', 'Захиалагч', 'Баримтын №', 'Орсон жин (кг)', 'Гарсан жин (кг)', 'Цэвэр жин (тн)', 'Түлш (л)', 'Нийт үнэ (₮)', 'Ачилтын түлш суутгал (₮)', 'Нэмэлт суутгал (₮)', 'Цэвэр олгох дүн (₮)'];
   const rows = lastReportRows.map(x => [
     x.date, x.stage, x.plate, x.client, x.doc, x.gross, x.tare,
-    x.net.toFixed(3), x.fuel, Math.round(x.total), Math.round(x.deduction), Math.round(x.pay)
+    x.net.toFixed(3), x.fuel, Math.round(x.total), Math.round(x.deduction), Math.round(x.extraDeduction || 0), Math.round(x.pay)
   ]);
 
   let csv = '\uFEFF' + headers.join(',') + '\n' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
