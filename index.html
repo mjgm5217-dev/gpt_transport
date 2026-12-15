@@ -770,6 +770,18 @@ function formatPlateInput(el) {
 let state = { clients: [], drivers: [], records: [], deductions: [], rates: [] };
 let currentUser = null;
 let authToken = '';
+  const AUTH_STORAGE_KEY = 'gpt_transport_auth';
+
+function saveAuth() {
+  localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({
+    token: authToken,
+    user: currentUser
+  }));
+}
+
+function clearAuth() {
+  localStorage.removeItem(AUTH_STORAGE_KEY);
+}
 let dashStage = 'all';
 let recStage = 'all';
 let currentPhotoData = '';
@@ -835,6 +847,7 @@ document.getElementById('loginForm').addEventListener('submit', async e => {
     const result = await apiCall('login', { username: u, password: p });
     authToken = result.token;
     currentUser = result.user;
+    saveAuth();
     await refreshState();
     errEl.classList.add('hidden');
     enterApp();
@@ -880,6 +893,7 @@ function enterApp() {
 }
 
 function logout() {
+  clearAuth();
   authToken = '';
   currentUser = null;
   document.getElementById('appScreen').classList.add('hidden');
@@ -1502,6 +1516,33 @@ function renderAll() {
 document.getElementById('date').value = todayYMD();
 document.getElementById('dedDate').value = todayYMD();
 renderAll();
+  async function restoreLogin() {
+  const saved = localStorage.getItem(AUTH_STORAGE_KEY);
+
+  if (!saved) return;
+
+  try {
+    const auth = JSON.parse(saved);
+
+    if (!auth.token || !auth.user) {
+      clearAuth();
+      return;
+    }
+
+    authToken = auth.token;
+    currentUser = auth.user;
+
+    await refreshState();
+    enterApp();
+
+  } catch (error) {
+    clearAuth();
+    authToken = '';
+    currentUser = null;
+  }
+}
+
+restoreLogin();
 </script>
 </body>
 </html>
